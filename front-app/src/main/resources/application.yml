@@ -1,0 +1,43 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: front-app
+
+  cloud:
+    consul:
+      host: ${SPRING_CLOUD_CONSUL_HOST:localhost}
+      port: ${SPRING_CLOUD_CONSUL_PORT:8500}
+      discovery:
+        prefer-ip-address: true
+        health-check-path: /actuator/health
+        health-check-interval: 10s
+      config:
+        enabled: true
+        watch:
+          enabled: false
+
+  config:
+    import: "optional:consul:"
+
+app:
+  keycloak:
+    issuer: http://localhost:8090/realms/bank-realm
+    internal-realm-url: http://keycloak:8080/realms/bank-realm
+    client-id: front-client
+    client-secret: front-secret
+    redirect-uri: http://localhost:8086/login/oauth2/code/keycloak
+
+gateway:
+  base:
+    url: ${GATEWAY_BASE_URL:http://localhost:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
