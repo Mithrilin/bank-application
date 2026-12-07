@@ -1,0 +1,129 @@
+{
+  "realm": "bank-realm",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      { "name": "access-account-service", "description": "Allows access to account-service" },
+      { "name": "access-cash-service", "description": "Allows access to cash-service" },
+      { "name": "access-transfer-service", "description": "Allows access to transfer-service" },
+      { "name": "access-notification-service", "description": "Allows access to notification-service" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "front-client",
+      "name": "Front Application",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "front-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8086/login/oauth2/code/keycloak",
+        "http://localhost:8080/login/oauth2/code/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:8086"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "account-service",
+      "name": "Account Service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "account-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "cash-service",
+      "name": "Cash Service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "cash-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "transfer-service",
+      "name": "Transfer Service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "transfer-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "notification-service",
+      "name": "Notification Service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "notification-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-account-service",
+      "enabled": true,
+      "serviceAccountClientId": "account-service",
+      "realmRoles": ["access-notification-service"]
+    },
+    {
+      "username": "service-account-cash-service",
+      "enabled": true,
+      "serviceAccountClientId": "cash-service",
+      "realmRoles": ["access-account-service", "access-notification-service"]
+    },
+    {
+      "username": "service-account-transfer-service",
+      "enabled": true,
+      "serviceAccountClientId": "transfer-service",
+      "realmRoles": ["access-account-service", "access-notification-service"]
+    },
+    {
+      "username": "ivanov",
+      "enabled": true,
+      "email": "ivanov@example.com",
+      "firstName": "Иван",
+      "lastName": "Иванов",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ]
+    },
+    {
+      "username": "petrov",
+      "enabled": true,
+      "email": "petrov@example.com",
+      "firstName": "Пётр",
+      "lastName": "Петров",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ]
+    },
+    {
+      "username": "sidorov",
+      "enabled": true,
+      "email": "sidorov@example.com",
+      "firstName": "Сидор",
+      "lastName": "Сидоров",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ]
+    }
+  ]
+}
