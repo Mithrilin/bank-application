@@ -1,0 +1,243 @@
+services:
+  # ==================== Keycloak ====================
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: keycloak-container
+    command: start-dev --import-realm
+    ports:
+      - "127.0.0.1:8090:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: "http://localhost:8090"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /realms/bank-realm HTTP/1.0\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - bank-network
+
+  # ==================== Consul ====================
+  consul:
+    image: hashicorp/consul:latest
+    container_name: consul-container
+    command: agent -dev -client=0.0.0.0 -ui
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: [ "CMD", "consul", "members" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - bank-network
+
+  # ==================== Gateway ====================
+  gateway-service:
+    build: ./gateway-service
+    container_name: gateway-service-container
+    ports:
+      - "8080:8080"
+    depends_on:
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+    networks:
+      - bank-network
+
+  # ==================== Front ====================
+  front-app:
+    build: ./front-app
+    container_name: front-app-container
+    ports:
+      - "8086:8086"
+    depends_on:
+      gateway-service:
+        condition: service_started
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+      GATEWAY_BASE_URL: http://gateway-service:8080
+    networks:
+      - bank-network
+
+  # ==================== Services ====================
+  notification-service:
+    build: ./notification-service
+    container_name: notification-service-container
+    ports:
+      - "8085:8085"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+      SPRING_DATASOURCE_URL: jdbc:postgresql://notification-db:5432/notification-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    networks:
+      - bank-network
+
+  account-service:
+    build: ./account-service
+    container_name: account-service-container
+    ports:
+      - "8082:8082"
+    depends_on:
+      account-db:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+      SPRING_DATASOURCE_URL: jdbc:postgresql://account-db:5432/account-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      NOTIFICATION-SERVICE_URL: http://notification-service:8085
+    networks:
+      - bank-network
+
+  cash-service:
+    build: ./cash-service
+    container_name: cash-service-container
+    ports:
+      - "8083:8083"
+    depends_on:
+      cash-db:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+      SPRING_DATASOURCE_URL: jdbc:postgresql://cash-db:5432/cash-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      NOTIFICATION-SERVICE_URL: http://notification-service:8085
+      ACCOUNT-SERVICE_URL: http://account-service:8082
+    networks:
+      - bank-network
+
+  transfer-service:
+    build: ./transfer-service
+    container_name: transfer-service-container
+    ports:
+      - "8084:8084"
+    depends_on:
+      transfer-db:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_PORT: 8500
+      SPRING_DATASOURCE_URL: jdbc:postgresql://transfer-db:5432/transfer-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      NOTIFICATION-SERVICE_URL: http://notification-service:8085
+      ACCOUNT-SERVICE_URL: http://account-service:8082
+    networks:
+      - bank-network
+
+  # ==================== PostgreSQL ====================
+  notification-db:
+    image: postgres:16-alpine
+    container_name: notification-db-container
+    ports:
+      - "5485:5432"
+    environment:
+      POSTGRES_DB: notification-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - notification-db-volume:/home/notification/app/db
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d notification-db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bank-network
+
+  account-db:
+    image: postgres:16-alpine
+    container_name: account-db-container
+    ports:
+      - "5482:5432"
+    environment:
+      POSTGRES_DB: account-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - account-db-volume:/home/account/app/db
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d account-db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bank-network
+
+  cash-db:
+    image: postgres:16-alpine
+    container_name: cash-db-container
+    ports:
+      - "5483:5432"
+    environment:
+      POSTGRES_DB: cash-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - cash-db-volume:/home/cash/app/db
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d cash-db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bank-network
+
+  transfer-db:
+    image: postgres:16-alpine
+    container_name: transfer-db-container
+    ports:
+      - "5484:5432"
+    environment:
+      POSTGRES_DB: transfer-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - transfer-db-volume:/home/transfer/app/db
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d transfer-db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bank-network
+
+
+
+volumes:
+  notification-db-volume:
+  account-db-volume:
+  cash-db-volume:
+  transfer-db-volume:
+
+networks:
+  bank-network:
+    driver: bridge
